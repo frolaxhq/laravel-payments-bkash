@@ -1,0 +1,24 @@
+{
+    "name": "frolaxhq/payment-bkash",
+    "description": "Bkash payment gateway driver for frolax/laravel-payments",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.2",
+        "frolaxhq/laravel-payments": "^2.0 || dev-main"
+    },
+    "autoload": {
+        "psr-4": {
+            "Frolax\\PaymentBkash\\": "src/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Frolax\\PaymentBkash\\BkashServiceProvider"
+            ]
+        }
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true
+}
