@@ -1,5 +1,5 @@
 {
-    "name": "frolaxhq/payment-bkash",
+    "name": "frolaxhq/laravel-payments-bkash",
     "description": "Bkash payment gateway driver for frolax/laravel-payments",
     "type": "library",
     "license": "MIT",

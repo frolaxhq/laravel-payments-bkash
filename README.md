@@ -105,7 +105,9 @@ $result = Payment::gateway('bkash')->status([
 ### Refund
 
 ```php
-$result = Payment::gateway('bkash')->refund([
+use Frolax\Payment\RefundManager;
+
+$result = app(RefundManager::class)->gateway('bkash')->refund([
     'payment_id' => '8H3201QFYM', // trxID
     'money' => ['amount' => 500, 'currency' => 'BDT'],
     'reason' => 'Customer requested',

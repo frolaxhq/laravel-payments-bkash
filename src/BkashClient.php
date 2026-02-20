@@ -6,6 +6,7 @@ namespace Frolax\PaymentBkash;
 
 use Frolax\Payment\DTOs\CredentialsDTO;
 use Frolax\Payment\Exceptions\GatewayRequestFailedException;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
 
@@ -38,7 +39,7 @@ class BkashClient
     /**
      * Grant an access token from bKash.
      *
-     * @throws GatewayRequestFailedException
+     * @throws GatewayRequestFailedException|ConnectionException
      */
     public function grantToken(): string
     {
@@ -49,7 +50,7 @@ class BkashClient
                 'password' => $this->credentials->get('password'),
             ])
             ->timeout(30)
-            ->post("{$this->baseUrl}/tokenized/checkout/token/grant", [
+            ->post("$this->baseUrl/tokenized/checkout/token/grant", [
                 'app_key' => $this->credentials->get('app_key'),
                 'app_secret' => $this->credentials->get('app_secret'),
             ]);
@@ -82,7 +83,7 @@ class BkashClient
      *
      * @return array The full API response
      *
-     * @throws GatewayRequestFailedException
+     * @throws GatewayRequestFailedException|ConnectionException
      */
     public function createPayment(
         string $amount,
@@ -95,7 +96,7 @@ class BkashClient
         $this->ensureAuthenticated();
 
         $response = $this->authenticatedRequest()
-            ->post("{$this->baseUrl}/tokenized/checkout/create", [
+            ->post("$this->baseUrl/tokenized/checkout/create", [
                 'mode' => '0011',
                 'payerReference' => $payerReference ?? '1',
                 'callbackURL' => $callbackURL,
@@ -131,14 +132,14 @@ class BkashClient
      *
      * @return array The full API response
      *
-     * @throws GatewayRequestFailedException
+     * @throws GatewayRequestFailedException|ConnectionException
      */
     public function executePayment(string $paymentID): array
     {
         $this->ensureAuthenticated();
 
         $response = $this->authenticatedRequest()
-            ->post("{$this->baseUrl}/tokenized/checkout/execute", [
+            ->post("$this->baseUrl/tokenized/checkout/execute", [
                 'paymentID' => $paymentID,
             ]);
 
@@ -158,21 +159,21 @@ class BkashClient
      *
      * @return array The full API response
      *
-     * @throws GatewayRequestFailedException
+     * @throws GatewayRequestFailedException|ConnectionException
      */
     public function queryPayment(string $paymentID): array
     {
         $this->ensureAuthenticated();
 
         $response = $this->authenticatedRequest()
-            ->post("{$this->baseUrl}/tokenized/checkout/payment/status", [
+            ->post("$this->baseUrl/tokenized/checkout/payment/status", [
                 'paymentID' => $paymentID,
             ]);
 
         if ($response->failed()) {
             throw new GatewayRequestFailedException(
                 gateway: 'bkash',
-                message: 'bKash query payment failed: '.$response->body(),
+                message: 'bCash query payment failed: '.$response->body(),
                 response: $response->json() ?? [],
             );
         }
@@ -185,7 +186,7 @@ class BkashClient
      *
      * @return array The full API response
      *
-     * @throws GatewayRequestFailedException
+     * @throws GatewayRequestFailedException|ConnectionException
      */
     public function refundPayment(
         string $paymentID,
@@ -197,7 +198,7 @@ class BkashClient
         $this->ensureAuthenticated();
 
         $response = $this->authenticatedRequest()
-            ->post("{$this->baseUrl}/tokenized/checkout/payment/refund", [
+            ->post("$this->baseUrl/tokenized/checkout/payment/refund", [
                 'paymentID' => $paymentID,
                 'trxID' => $trxID,
                 'amount' => $amount,
@@ -221,14 +222,14 @@ class BkashClient
      *
      * @return array The full API response
      *
-     * @throws GatewayRequestFailedException
+     * @throws GatewayRequestFailedException|ConnectionException
      */
     public function searchTransaction(string $trxID): array
     {
         $this->ensureAuthenticated();
 
         $response = $this->authenticatedRequest()
-            ->post("{$this->baseUrl}/tokenized/checkout/general/searchTransaction", [
+            ->post("$this->baseUrl/tokenized/checkout/general/searchTransaction", [
                 'trxID' => $trxID,
             ]);
 
@@ -260,7 +261,7 @@ class BkashClient
     /**
      * Ensure we have a valid token, otherwise grant one.
      *
-     * @throws GatewayRequestFailedException
+     * @throws GatewayRequestFailedException|ConnectionException
      */
     protected function ensureAuthenticated(): void
     {
