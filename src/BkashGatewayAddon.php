@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace Frolax\PaymentBkash;
 
 use Frolax\Payment\Contracts\GatewayAddonContract;
+use Frolax\Payment\Contracts\SupportsHostedRedirect;
+use Frolax\Payment\Contracts\SupportsRefund;
+use Frolax\Payment\Contracts\SupportsStatusQuery;
+use Frolax\Payment\Contracts\SupportsWebhookVerification;
 
 class BkashGatewayAddon implements GatewayAddonContract
 {
@@ -26,10 +30,10 @@ class BkashGatewayAddon implements GatewayAddonContract
     public function capabilities(): array
     {
         return [
-            'redirect',
-            'webhook',
-            'refund',
-            'status_query',
+            SupportsHostedRedirect::class,
+            SupportsWebhookVerification::class,
+            SupportsRefund::class,
+            SupportsStatusQuery::class,
         ];
     }
 

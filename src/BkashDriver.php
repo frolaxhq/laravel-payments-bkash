@@ -33,16 +33,6 @@ class BkashDriver implements GatewayDriverContract, SupportsHostedRedirect, Supp
         return $this;
     }
 
-    public function capabilities(): array
-    {
-        return [
-            'redirect',
-            'webhook',
-            'refund',
-            'status_query',
-        ];
-    }
-
     /**
      * Create a payment via the bKash Checkout (URL) flow.
      *
