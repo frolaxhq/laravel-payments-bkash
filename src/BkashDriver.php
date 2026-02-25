@@ -9,24 +9,27 @@ use Frolax\Payment\Contracts\SupportsHostedRedirect;
 use Frolax\Payment\Contracts\SupportsRefund;
 use Frolax\Payment\Contracts\SupportsStatusQuery;
 use Frolax\Payment\Contracts\SupportsWebhookVerification;
-use Frolax\Payment\DTOs\CanonicalPayload;
-use Frolax\Payment\DTOs\CanonicalRefundPayload;
-use Frolax\Payment\DTOs\CanonicalStatusPayload;
-use Frolax\Payment\DTOs\CredentialsDTO;
-use Frolax\Payment\DTOs\GatewayResult;
+use Frolax\Payment\Data\Credentials;
+use Frolax\Payment\Data\GatewayResult;
+use Frolax\Payment\Data\Money;
+use Frolax\Payment\Data\Payload;
+use Frolax\Payment\Data\RefundPayload;
+use Frolax\Payment\Data\StatusPayload;
+use Frolax\Payment\Data\WebhookData;
 use Frolax\Payment\Enums\PaymentStatus;
+use Frolax\Payment\Enums\WebhookEventType;
 use Illuminate\Http\Request;
 
 class BkashDriver implements GatewayDriverContract, SupportsHostedRedirect, SupportsRefund, SupportsStatusQuery, SupportsWebhookVerification
 {
-    protected ?CredentialsDTO $credentials = null;
+    protected ?Credentials $credentials = null;
 
     public function name(): string
     {
         return 'bkash';
     }
 
-    public function setCredentials(CredentialsDTO $credentials): static
+    public function setCredentials(Credentials $credentials): static
     {
         $this->credentials = $credentials;
 
@@ -39,7 +42,7 @@ class BkashDriver implements GatewayDriverContract, SupportsHostedRedirect, Supp
      * 1. Grant token
      * 2. Create payment → returns bkashURL for customer redirect
      */
-    public function create(CanonicalPayload $payload, CredentialsDTO $credentials): GatewayResult
+    public function create(Payload $payload, Credentials $credentials): GatewayResult
     {
         $client = $this->makeClient($credentials);
 
@@ -69,7 +72,7 @@ class BkashDriver implements GatewayDriverContract, SupportsHostedRedirect, Supp
      * bKash redirects back with query params: paymentID, status (success/failure/cancel).
      * On success, we call Execute Payment to finalize.
      */
-    public function verify(Request $request, CredentialsDTO $credentials): GatewayResult
+    public function verify(Request $request, Credentials $credentials): GatewayResult
     {
         $paymentID = $request->query('paymentID');
         $status = $request->query('status');
@@ -106,7 +109,7 @@ class BkashDriver implements GatewayDriverContract, SupportsHostedRedirect, Supp
      * bKash uses AWS SNS for webhooks. The SNS message includes a Signature
      * field that can be validated against the SigningCertURL.
      */
-    public function verifyWebhookSignature(Request $request, CredentialsDTO $credentials): bool
+    public function verifyWebhookSignature(Request $request, Credentials $credentials): bool
     {
         $payload = $request->json()->all();
 
@@ -133,8 +136,13 @@ class BkashDriver implements GatewayDriverContract, SupportsHostedRedirect, Supp
         // See: https://docs.aws.amazon.com/sns/latest/dg/sns-verify-signature-of-message.html
         $stringToSign = $this->buildSnsStringToSign($payload);
 
-        $certificate = @file_get_contents($certUrl);
-        if ($certificate === false) {
+        try {
+            $response = \Illuminate\Support\Facades\Http::timeout(10)->get($certUrl);
+            if ($response->failed()) {
+                return false;
+            }
+            $certificate = $response->body();
+        } catch (\Exception $e) {
             return false;
         }
 
@@ -169,11 +177,62 @@ class BkashDriver implements GatewayDriverContract, SupportsHostedRedirect, Supp
     }
 
     /**
+     * Parse the webhook request into a canonical WebhookData DTO.
+     */
+    public function parseWebhookData(Request $request): WebhookData
+    {
+        $message = $this->extractSnsMessage($request);
+
+        if (! $message) {
+            return new WebhookData(
+                canonicalEvent: WebhookEventType::Unknown,
+                gateway: 'bkash',
+                rawPayload: $request->all(),
+            );
+        }
+
+        $transactionStatus = $message['transactionStatus'] ?? null;
+        $transactionType = $message['transactionType'] ?? null;
+
+        $canonicalEvent = match ($transactionStatus) {
+            'Completed' => WebhookEventType::PaymentCompleted,
+            'Initiated' => WebhookEventType::PaymentPending,
+            'Authorized' => WebhookEventType::PaymentPending,
+            'Cancelled' => WebhookEventType::PaymentFailed,
+            default => WebhookEventType::Unknown,
+        };
+
+        $amount = null;
+        if (isset($message['amount'])) {
+            $amount = new Money(
+                amount: (float) $message['amount'],
+                currency: $message['currency'] ?? 'BDT',
+            );
+        }
+
+        return new WebhookData(
+            canonicalEvent: $canonicalEvent,
+            gateway: 'bkash',
+            gatewayEventType: $transactionType ?? $transactionStatus,
+            gatewayReference: $message['trxID'] ?? null,
+            paymentId: $message['paymentID'] ?? null,
+            customerId: $message['customerMsisdn'] ?? null,
+            amount: $amount,
+            paymentStatus: $this->mapTransactionStatus($transactionStatus),
+            metadata: array_filter([
+                'merchantInvoiceNumber' => $message['merchantInvoiceNumber'] ?? null,
+                'payerReference' => $message['payerReference'] ?? null,
+            ]),
+            rawPayload: $request->all(),
+        );
+    }
+
+    /**
      * Process a refund via bKash API.
      */
     public function refund(
-        CanonicalRefundPayload $payload,
-        CredentialsDTO $credentials,
+        RefundPayload $payload,
+        Credentials $credentials,
     ): GatewayResult {
         $client = $this->makeClient($credentials);
 
@@ -203,7 +262,7 @@ class BkashDriver implements GatewayDriverContract, SupportsHostedRedirect, Supp
     /**
      * Query the current status of a payment.
      */
-    public function status(CanonicalStatusPayload $payload, CredentialsDTO $credentials): GatewayResult
+    public function status(StatusPayload $payload, Credentials $credentials): GatewayResult
     {
         $client = $this->makeClient($credentials);
 
@@ -233,7 +292,7 @@ class BkashDriver implements GatewayDriverContract, SupportsHostedRedirect, Supp
     /**
      * Create a BkashClient instance for the given credentials.
      */
-    protected function makeClient(CredentialsDTO $credentials): BkashClient
+    protected function makeClient(Credentials $credentials): BkashClient
     {
         return new BkashClient($credentials);
     }

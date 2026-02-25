@@ -1,20 +1,24 @@
 <?php
 
-uses(Tests\TestCase::class);
-
-use Frolax\Payment\DTOs\CanonicalPayload;
-use Frolax\Payment\DTOs\CanonicalRefundPayload;
-use Frolax\Payment\DTOs\CanonicalStatusPayload;
-use Frolax\Payment\DTOs\CredentialsDTO;
-use Frolax\Payment\DTOs\GatewayResult;
+use Frolax\Payment\Contracts\SupportsHostedRedirect;
+use Frolax\Payment\Contracts\SupportsRefund;
+use Frolax\Payment\Contracts\SupportsStatusQuery;
+use Frolax\Payment\Contracts\SupportsWebhookVerification;
+use Frolax\Payment\Data\Credentials;
+use Frolax\Payment\Data\GatewayResult;
+use Frolax\Payment\Data\Payload;
+use Frolax\Payment\Data\RefundPayload;
+use Frolax\Payment\Data\StatusPayload;
 use Frolax\Payment\Enums\PaymentStatus;
 use Frolax\PaymentBkash\BkashDriver;
+use Frolax\PaymentBkash\BkashGatewayAddon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 
 beforeEach(function () {
     $this->driver = new BkashDriver;
-    $this->credentials = new CredentialsDTO(
+    $this->addon = new BkashGatewayAddon;
+    $this->credentials = new Credentials(
         gateway: 'bkash',
         profile: 'test',
         credentials: [
@@ -31,9 +35,14 @@ test('bkash driver returns correct name', function () {
 });
 
 test('bkash driver reports capabilities', function () {
-    expect($this->driver->capabilities())
+    expect($this->addon->capabilities())
         ->toBeArray()
-        ->toContain('redirect', 'webhook', 'refund', 'status_query');
+        ->toEqual([
+            SupportsHostedRedirect::class,
+            SupportsWebhookVerification::class,
+            SupportsRefund::class,
+            SupportsStatusQuery::class,
+        ]);
 });
 
 test('bkash driver creates a payment and returns redirect url', function () {
@@ -61,7 +70,7 @@ test('bkash driver creates a payment and returns redirect url', function () {
         ]),
     ]);
 
-    $payload = CanonicalPayload::fromArray([
+    $payload = Payload::fromArray([
         'idempotency_key' => 'test-key-001',
         'order' => ['id' => 'ORD-001', 'description' => 'Test Order'],
         'money' => ['amount' => 500, 'currency' => 'BDT'],
@@ -163,7 +172,7 @@ test('bkash driver can query payment status', function () {
         ]),
     ]);
 
-    $payload = new CanonicalStatusPayload(
+    $payload = new StatusPayload(
         paymentId: 'internal-id',
         gatewayReference: 'TR0011TEST1234567890',
     );
@@ -194,9 +203,9 @@ test('bkash driver can process a refund', function () {
         ]),
     ]);
 
-    $payload = new CanonicalRefundPayload(
+    $payload = new RefundPayload(
         paymentId: '8H3201QFYM',
-        money: new \Frolax\Payment\DTOs\MoneyDTO(500, 'BDT'),
+        money: new \Frolax\Payment\Data\Money(500, 'BDT'),
         reason: 'Customer requested refund',
         extra: [
             'paymentID' => 'TR0011TEST1234567890',

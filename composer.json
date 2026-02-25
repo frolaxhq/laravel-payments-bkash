@@ -5,11 +5,27 @@
     "license": "MIT",
     "require": {
         "php": "^8.2",
-        "frolaxhq/laravel-payments": "*"
+        "frolaxhq/laravel-payments": "*",
+        "illuminate/http": "^10.0|^11.0|^12.0|^13.0",
+        "illuminate/support": "^10.0|^11.0|^12.0|^13.0"
+    },
+    "require-dev": {
+        "pestphp/pest": "^4.4",
+        "orchestra/testbench": "^10.9"
     },
     "autoload": {
         "psr-4": {
             "Frolax\\PaymentBkash\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
         }
     },
     "extra": {
@@ -20,5 +36,11 @@
         }
     },
     "minimum-stability": "dev",
-    "prefer-stable": true
+    "prefer-stable": true,
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../*"
+        }
+    ]
 }

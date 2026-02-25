@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Frolax\PaymentBkash;
 
-use Frolax\Payment\DTOs\CredentialsDTO;
+use Frolax\Payment\Data\Credentials;
 use Frolax\Payment\Exceptions\GatewayRequestFailedException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
@@ -19,7 +19,7 @@ class BkashClient
     protected ?string $idToken = null;
 
     public function __construct(
-        protected CredentialsDTO $credentials,
+        protected Credentials $credentials,
     ) {
         $this->baseUrl = $this->resolveBaseUrl($credentials->profile);
         $this->appKey = $credentials->get('app_key', '');
